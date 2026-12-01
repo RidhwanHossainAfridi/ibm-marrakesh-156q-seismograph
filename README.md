@@ -134,6 +134,27 @@ Splitting each pair into **64-shot time-bin averages (`Slow-Drift r`)** vs. **bl
 
 - **Takeaway:** All 6 FDR-confirmed Ramsey bridges stay intact after removing slow drift (`Fast r = +0.093` to `+0.113`, `p ≤ 2.7e-5`, zero lag-1 memory), confirming true instantaneous single-shot phase crosstalk. Meanwhile `Q004 <-> Q053` is dominated by slow 64-shot time-drift (`+0.34` to `+0.49` across all 4 interleaved delays) caused by simultaneous RTS telegraphing on the chip's two most active TLS qubits.
 
+### 4.3 Shared-Coupler Localization & 128-Bin Circular Time-Shift Independence Audit
+
+Using 4-delay interleaved survival composites (`one_25us`, `one_60us`, `one_120us`, `one_180us`), opposite-side `hop = 1` physical neighbor controls, and exact 128-bin circular time-shift permutation tests (`tls_neighbor_sync_check.py`), we directly tested whether `Q004` or `Q053` shares a defect with its immediate neighbors—and audited the 13-hop `Q004 <-> Q053` zero-lag overlap:
+
+![Hub Q004 and Q053 vs Physical Neighbors](results/marrakesh_tls_neighbor_sync.png)
+
+![Circular Cross-Correlation and Detrended Independence Audit](results/marrakesh_tls_xcorr_audit.png)
+
+| Role | Pair | Hop | Sync `r(0)` | `p_shift` | Global Peak `r` @ Lag | Fast Residual `r` | `T1 → Ramsey30` `r` (`p_shift`) |
+| :--- | :--- | ---: | ---: | ---: | :--- | ---: | :--- |
+| Target Pair | `Q004 <-> Q003` | 1 | `-0.1007` | `0.656` | `+0.3813` @ `-208` | `+0.0158` (`p=0.47`) | **`+0.2235`** (`p=0.031`) |
+| Opposite Control | `Q004 <-> Q005` | 1 | `-0.0985` | `0.312` | `+0.2552` @ `-544` | `-0.0034` (`p=0.88`) | `+0.0801` (`p=0.430`) |
+| Target Pair | `Q053 <-> Q054` | 1 | `-0.0807` | `0.477` | `+0.4395` @ `-800` | `+0.0080` (`p=0.72`) | `+0.0836` (`p=0.328`) |
+| Opposite Control | `Q053 <-> Q052` | 1 | `+0.0296` | `0.789` | `+0.2629` @ `-96` | `+0.0240` (`p=0.28`) | `+0.1754` (`p=0.078`) |
+| Opposite Control | `Q053 <-> Q039` | 1 | `-0.1732` | `0.039` | `-0.2138` @ `-64` | `+0.0225` (`p=0.31`) | `-0.1838` (`p=0.062`) |
+| 13-Hop Benchmark (Raw) | `Q004 <-> Q053` | 13 | `+0.3793` | `0.008` | `+0.3793` @ `0` | `-0.0265` (`p=0.23`) | `-0.1216` (`p=0.203`) |
+| 13-Hop Benchmark (Detrended) | `Q004 <-> Q053` | 13 | `+0.3475` | `0.016` | `+0.3576` @ **`+768`** | Edge diff: `+0.118` (`p=0.185`) | — |
+
+- **No Shared-Coupler $T_1$ Telegraphing:** Neither `Q004 <-> Q003` (`p_shift = 0.656`) nor `Q053 <-> Q054` (`p_shift = 0.477`) exhibits synchronized $T_1$ switching—`Q003` displays its own independent square-wave TLS dip (`shots ~1080–1550`) completely out of phase with `Q004`. (`Q004` does show a mild cross-domain dispersive nudge on `Q003`'s `ramsey_30us` phase at `r = +0.2235, p_shift = 0.031`, absent on opposite neighbor `Q005`.)
+- **Independent Local Defects Confirmed on `Q004 <-> Q053`:** Although raw circular shift peaked at `lag = 0` (`p_shift = 0.008`), both qubits had downward linear trends over the 8-second window (`Q004: r = -0.359`, `Q053: r = -0.166`). Linear detrending shifts the global cross-correlation peak away from zero to **`+768 shots`**, first-difference edge-transition sync vanishes (`r = +0.118, p = 0.185`), and across all $\binom{10}{2} = 45$ pairs of Top-10 telegraphers `p_shift = 0.016` gives BH-FDR `q = 0.72`—confirming independent local TLS defects (while `Q123` shows a textbook monotonic RTS step recovery `r = +0.698` from `0.32` to `0.62`).
+
 ---
 
 ## 5. Sensor Circuit Protocol
@@ -149,17 +170,20 @@ All 8 circuits execute across all 156 physical qubits simultaneously with `initi
 - **Live QPU Acquisition:** [chip_seismograph_156q.py](chip_seismograph_156q.py) (supports `--validate` for local transpilation checks)
 - **Offline Forensics & 4-Panel Heavy-Hex Map:** [marrakesh_forensics_analysis.py](marrakesh_forensics_analysis.py)
 - **TLS Telegraphing & Fast-vs-Slow Bridge Audit:** [tls_telegraph_check.py](tls_telegraph_check.py)
+- **Shared-Coupler & Circular Time-Shift Audit:** [tls_neighbor_sync_check.py](tls_neighbor_sync_check.py)
 - **Supplementary Plots & Circuit Snapshot Generator:** [plot_seismograph_extras.py](plot_seismograph_extras.py)
 - **IBM Credentials Loader:** [ibm_quantum.py](ibm_quantum.py)
 - **Raw Chronological Shot Matrix (8 × 2,048 × 156 + hop distances):** [data/marrakesh_seismograph_raw.npz](data/marrakesh_seismograph_raw.npz)
 - **Hardware Calibration, Edges & 2D Coordinates:** [data/marrakesh_seismograph_meta.json](data/marrakesh_seismograph_meta.json)
-- **Structured Forensic Summaries (JSON):** [results/marrakesh_forensics_summary.json](results/marrakesh_forensics_summary.json), [results/marrakesh_tls_telegraph_summary.json](results/marrakesh_tls_telegraph_summary.json)
+- **Structured Forensic Summaries (JSON):** [results/marrakesh_forensics_summary.json](results/marrakesh_forensics_summary.json), [results/marrakesh_tls_telegraph_summary.json](results/marrakesh_tls_telegraph_summary.json), [results/marrakesh_tls_neighbor_sync_summary.json](results/marrakesh_tls_neighbor_sync_summary.json)
 - **Detailed Report (Markdown):** [results/marrakesh_seismograph_report.md](results/marrakesh_seismograph_report.md)
 - **Visual Figures & Circuit Diagrams:**
   - [results/marrakesh_forensics_map.png](results/marrakesh_forensics_map.png)
   - [results/marrakesh_seismograph_timeseries.png](results/marrakesh_seismograph_timeseries.png)
   - [results/marrakesh_tls_telegraph.png](results/marrakesh_tls_telegraph.png)
   - [results/marrakesh_tls_deep_dive.png](results/marrakesh_tls_deep_dive.png)
+  - [results/marrakesh_tls_neighbor_sync.png](results/marrakesh_tls_neighbor_sync.png)
+  - [results/marrakesh_tls_xcorr_audit.png](results/marrakesh_tls_xcorr_audit.png)
   - [results/circuits/marrakesh_seismograph_protocol_circuits.png](results/circuits/marrakesh_seismograph_protocol_circuits.png)
   - [results/circuits/marrakesh_seismograph_protocol.txt](results/circuits/marrakesh_seismograph_protocol.txt)
 
@@ -182,6 +206,9 @@ python marrakesh_forensics_analysis.py
 
 # Re-run TLS telegraphing scan, shot-interleaving proof, and fast-vs-slow bridge audit
 python tls_telegraph_check.py
+
+# Re-run shared-coupler neighbor sync & 128-bin circular time-shift independence audit
+python tls_neighbor_sync_check.py
 
 # Re-render T1 outlier trajectories, scatter plot, cosmic-ray seismograph, and circuit snapshot
 python plot_seismograph_extras.py
