@@ -1,0 +1,35 @@
+# 156-Qubit Hardware Seismograph & Live Forensics Report (`ibm_marrakesh`)
+
+- **Job ID:** `dc7d6dls2omc738jf94g`
+- **Executed:** `2026-12-01T14:07:13Z` (`2026-12-01T20:07:13+06:00`)
+- **Backend:** `ibm_marrakesh` (156-qubit Heron r2, `dt = 4.000 ns`, alignment `16 dt`)
+- **Batch:** 8 circuits × 2,048 chronological shots = 16,384 total shots (locked 1-to-1 physical mapping `Q000–Q155`)
+- **QPU Charge Time:** 8 seconds (`0.116682` resource units)
+
+## 1. Visual Forensics
+
+### 4-Panel Heavy-Hex Hardware Forensics Map
+![4-Panel Heavy-Hex Forensics Map](marrakesh_forensics_map.png)
+
+### Live $T_1$ Trajectories, TLS Drift Scatter & Cosmic-Ray Seismograph
+![T1 Drift and Chronological Seismograph](marrakesh_seismograph_timeseries.png)
+
+## 2. Key Findings
+
+1. **Chip-Wide Relaxation Shift Under Simultaneous Driving:** Across 154 fitted qubits, the simultaneous 156-qubit median live $T_1$ was **`113.3 µs`** versus IBM's isolated calibration median of **`167.3 µs`**.
+2. **Severe Active TLS Drift (`0.10×`–`0.23×`) & Recoveries (`1.89×`–`3.93×`):**
+   - Sharpest collapses: `Q065` (`23.8` vs. `239.8 µs`, `0.10×`), `Q153` (`30.8` vs. `216.8 µs`, `0.14×`), `Q133` (`27.2` vs. `181.8 µs`, `0.15×`), `Q053` (`50.1` vs. `302.5 µs`, `0.17×`), `Q004` (`32.2` vs. `177.6 µs`, `0.18×`).
+   - Sharpest recoveries: `Q086` (`252.5` vs. `64.3 µs`, `3.93×`), `Q092` (`228.8` vs. `63.9 µs`, `3.58×`), `Q074` (`76.3` vs. `24.7 µs`, `3.09×`).
+3. **Readout / Uncalibrated Outliers:** IBM's backend properties lacked calibrated `T1` entries for `Q082`, `Q094`, and `Q130`. Live measurements showed `Q130` flat near `0.52` across all delays (`47.6%` RO error), `Q094` degraded (`40.2%` RO error), and `Q082` decaying in ~9 µs (`35.1%` RO error). `Q119` exhibited severe excited-state SPAM error (`P(1) = 0.459` at `0 µs`).
+4. **Six FDR-Confirmed (`q < 0.05`) Non-Adjacent Phase Ghost Bridges:** Testing all 11,914 non-adjacent pairs (`hop >= 2`) via two-sided Fisher's exact test + Benjamini–Hochberg FDR eliminated 100% of sparse `zero_0us` / `one_0us` raw Pearson spikes and confirmed:
+   - `ramsey_30us`: `Q007 <-> Q009` (`hop=2`, `r=+0.1108`, `q=0.007`), `Q005 <-> Q007` (`hop=2`, `r=+0.1065`, `q=0.010`), `Q087 <-> Q107` (`hop=2`, `r=+0.0984`, `q=0.030`), `Q110 <-> Q112` (`hop=2`, `r=+0.0974`, `q=0.030`).
+   - `ramsey_10us`: `Q131 <-> Q151` (`hop=2`, `r=+0.1056`, `q=0.049`), `Q131 <-> Q152` (`hop=3`, `r=+0.1063`, `q=0.049`).
+5. **Cosmic-Ray / Burst Scan:** The deepest single-shot drop across all 6,144 relaxation shots (`one_60us`, `one_120us`, `one_180us`) was `one_60us` Shot `#1586` (`71/156` alive, `z = -4.17`), which recovered immediately on Shot `#1587` (`99/156`) and showed no spatial clustering (`54` dead-dead edges vs. `52.3` uniform random expectation). No multi-shot radiation impact crater occurred during this 8-second capture.
+
+## 3. Protocol Circuit Templates
+![Protocol Circuits](circuits/marrakesh_seismograph_protocol_circuits.png)
+
+- **Raw Shot Matrix:** [../data/marrakesh_seismograph_raw.npz](../data/marrakesh_seismograph_raw.npz)
+- **Hardware Metadata:** [../data/marrakesh_seismograph_meta.json](../data/marrakesh_seismograph_meta.json)
+- **Structured Forensics JSON:** [marrakesh_forensics_summary.json](marrakesh_forensics_summary.json)
+- **ASCII Circuit Diagrams:** [circuits/marrakesh_seismograph_protocol.txt](circuits/marrakesh_seismograph_protocol.txt)

@@ -1,0 +1,18 @@
+# Environment variables & secrets (never commit API keys)
+.env
+.env.*
+!.env.example
+qiskit-ibm.json
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/

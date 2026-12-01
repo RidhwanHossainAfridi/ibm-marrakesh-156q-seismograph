@@ -1,0 +1,151 @@
+# 156-Qubit Hardware Seismograph & Live Forensics (`ibm_marrakesh`)
+
+Turning all **156 physical qubits** of IBM Quantum's Heron r2 superconducting processor (`ibm_marrakesh`) into a simultaneous live sensor array in a single **8-second** QPU job (**16,384 chronological shots** across 8 circuits), capturing the full `(8, 2048, 156)` shot-by-shot dataset to hunt offline for:
+
+1. **Active Two-Level System (TLS) $T_1$ Defects & Recoveries** (live simultaneous $T_1$ vs. IBM's calibration snapshot)
+2. **Non-Adjacent "Ghost Bridges"** across all **11,914 unwired qubit pairs** (`hop >= 2`), rigorously filtered with two-sided **Fisher's exact tests + Benjamini–Hochberg FDR**
+3. **Readout / Uncalibrated Qubit Failures** (`0 µs` SPAM diagnostics)
+4. **Cosmic-Ray / Quasiparticle Radiation Bursts** (chronological shot-by-shot survival seismograph + spatial clustering audit)
+
+![4-Panel Live Hardware Forensics Map of ibm_marrakesh](results/marrakesh_forensics_map.png)
+
+---
+
+## Executive Summary (Job `dc7d6dls2omc738jf94g`)
+
+| Metric | Live `ibm_marrakesh` Result |
+| :--- | :--- |
+| **Backend** | `ibm_marrakesh` (156-qubit Heron r2, `dt = 4.000 ns`, alignment `16 dt`) |
+| **IBM Quantum Job ID** | `dc7d6dls2omc738jf94g` (`2026-12-01T14:07:13Z`) |
+| **Protocol** | 8 circuits × 2,048 chronological shots (16,384 total shots; 1-to-1 locked layout `Q000–Q155`) |
+| **QPU Charge Time** | **8 seconds** (`0.116682` resource units) |
+| **Live vs. Calibrated Median $T_1$** | **`113.3 µs`** live (154/156 fitted) vs. **`167.3 µs`** IBM isolated calibration median |
+| **Worst Active TLS Collapse** | **`Q065`**: `23.8 µs` live vs. `239.8 µs` calibrated (**`0.10×`**, 10× drop) |
+| **Biggest TLS Recovery** | **`Q086`**: `252.5 µs` live vs. `64.3 µs` calibrated (**`3.93×`** recovery) |
+| **Uncalibrated / Broken Readout** | `Q130` (flat ~52% coin flip), `Q094` (`40.2%` RO error), `Q082` (`35.1%` RO error, ~9 µs live $T_1$) |
+| **FDR-Confirmed Ghost Bridges (`q < 0.05`)** | **6 non-adjacent phase-crosstalk bridges** (4 in `ramsey_30us`, 2 in `ramsey_10us`; **0** at `0 µs`) |
+| **Cosmic-Ray / Burst Scan** | Deepest dip: `one_60us` Shot `#1586` (`71/156` alive, `z = -4.17`), immediate recovery `[98, 71, 99]`, no spatial clustering (no impact crater observed) |
+| **Software** | `qiskit 2.6.2`, `qiskit-ibm-runtime 0.52.1`, `scipy`, `matplotlib` |
+
+---
+
+## Live $T_1$ TLS Drift & Chronological Seismograph
+
+![T1 Decay Curves, Live vs Calibrated T1 Scatter, and Chronological Seismograph](results/marrakesh_seismograph_timeseries.png)
+
+### 1. Chip-Wide Survival & Coherence Summary
+
+| Circuit | Gate Sequence (All 156 Qubits) | Actual Delay | Mean `P(1)` | Min `P(1)` | Max `P(1)` |
+| :--- | :--- | ---: | ---: | :--- | :--- |
+| `zero_0us` | `Measure` | `0.0 µs` | `0.0240` | `0.000` (`Q034`) | `0.509` (`Q130`) |
+| `one_0us` | `X → Measure` | `0.0 µs` | `0.9557` | `0.459` (`Q119`) | `0.996` (`Q005`) |
+| `one_25us` | `X → Delay → Measure` | `25.0 µs` | `0.7626` | `0.028` (`Q026`) | `0.929` (`Q006`) |
+| `one_60us` | `X → Delay → Measure` | `60.0 µs` | `0.6061` | `0.010` (`Q026`) | `0.844` (`Q006`) |
+| `one_120us` | `X → Delay → Measure` | `120.0 µs` | `0.4353` | `0.010` (`Q026`) | `0.730` (`Q112`) |
+| `one_180us` | `X → Delay → Measure` | `180.0 µs` | `0.3271` | `0.009` (`Q026`) | `0.618` (`Q112`) |
+| `ramsey_10us` | `H → Delay → H → Measure` | `10.0 µs` | `0.2640` | `0.041` (`Q054`) | `0.864` (`Q064`) |
+| `ramsey_30us` | `H → Delay → H → Measure` | `30.0 µs` | `0.4533` | `0.138` (`Q054`) | `0.802` (`Q010`) |
+
+### 2. Biggest Live vs. Calibrated $T_1$ Outliers (TLS Candidates)
+
+Fitting $P_1(t) = a e^{-t/T_1} + b$ across `0–180 µs` on all 154 measurable qubits exposes dramatic real-time Two-Level System (TLS) fluctuations relative to IBM's calibration log:
+
+| Category | Qubit | Live $T_1$ (µs) | IBM Calibrated $T_1$ (µs) | Live / Cal Ratio |
+| :--- | :--- | ---: | ---: | ---: |
+| **Worst Drop (Active TLS)** | `Q065` | `23.8` | `239.8` | **`0.10×`** |
+| **Worst Drop (Active TLS)** | `Q153` | `30.8` | `216.8` | **`0.14×`** |
+| **Worst Drop (Active TLS)** | `Q133` | `27.2` | `181.8` | **`0.15×`** |
+| **Worst Drop (Active TLS)** | `Q053` | `50.1` | `302.5` | **`0.17×`** |
+| **Worst Drop (Active TLS)** | `Q004` | `32.2` | `177.6` | **`0.18×`** |
+| **Biggest Gain (TLS Cleared)** | `Q086` | `252.5` | `64.3` | **`3.93×`** |
+| **Biggest Gain (TLS Cleared)** | `Q092` | `228.8` | `63.9` | **`3.58×`** |
+| **Biggest Gain (TLS Cleared)** | `Q074` | `76.3` | `24.7` | **`3.09×`** |
+| **Biggest Gain (TLS Cleared)** | `Q141` | `155.6` | `75.2` | **`2.07×`** |
+| **Biggest Gain (TLS Cleared)** | `Q067` | `234.6` | `124.0` | **`1.89×`** |
+
+*(Three qubits—`Q082`, `Q094`, `Q130`—had no calibrated $T_1$ entry in IBM's backend properties; live sweeps showed `Q130` stuck at a 50/50 readout coin flip, `Q094` severely degraded with 40.2% readout error, and `Q082` decaying within ~9 µs with 35.1% readout error.)*
+
+---
+
+## 3. Fisher-Exact + BH-FDR Ghost Bridges (11,914 Non-Adjacent Pairs)
+
+A key methodological lesson from this dataset: naive Pearson correlation on sparse `0 µs` ground-state data (`P(1) ≈ 0.004`) flags 66 apparent `|r| > 0.10` pairs—such as `Q008 <-> Q055` (`r = +0.3327`)—that collapse to **1 single overlapping shot** (`tbl = (2039, 8, 0, 1)`).
+
+Applying two-sided **Fisher's exact tests + Benjamini–Hochberg FDR** across all **11,914 non-adjacent pairs (`hop >= 2`)** cleanly eliminates **100%** of sparse `zero_0us` and `one_0us` false positives (`0` pairs with `q < 0.20`) and isolates **6 strictly confirmed (`q < 0.05`) phase-evolution ghost bridges**:
+
+| Circuit | Status | Qubit Pair | Lattice Hops | Pearson `r` | Fisher `p` | BH-FDR `q` | Contingency `(00, 01, 10, 11)` |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
+| `ramsey_30us` | **CONFIRMED** | `Q007 <-> Q009` | 2 | `+0.1108` | `5.63e-07` | **`0.007`** | `(675, 363, 547, 463)` |
+| `ramsey_30us` | **CONFIRMED** | `Q005 <-> Q007` | 2 | `+0.1065` | `1.72e-06` | **`0.010`** | `(864, 753, 174, 257)` |
+| `ramsey_30us` | **CONFIRMED** | `Q087 <-> Q107` | 2 | `+0.0984` | `9.78e-06` | **`0.030`** | `(392, 545, 359, 752)` |
+| `ramsey_30us` | **CONFIRMED** | `Q110 <-> Q112` | 2 | `+0.0974` | `1.01e-05` | **`0.030`** | `(793, 783, 183, 289)` |
+| `ramsey_10us` | **CONFIRMED** | `Q131 <-> Q151` | 2 | `+0.1056` | `6.88e-06` | **`0.049`** | `(1468, 360, 146, 74)` |
+| `ramsey_10us` | **CONFIRMED** | `Q131 <-> Q152` | 3 | `+0.1063` | `8.16e-06` | **`0.049`** | `(1644, 184, 174, 46)` |
+| `one_60us` | *Borderline* | `Q004 <-> Q053` | 13 | `+0.0957` | `1.61e-05` | `0.099` | `(702, 773, 212, 361)` |
+| `one_60us` | *Borderline* | `Q080 <-> Q148` | 14 | `+0.0966` | `1.66e-05` | `0.099` | `(199, 598, 213, 1038)` |
+
+- **Physical Interpretation:** All 6 strictly confirmed bridges appear **exclusively in Ramsey phase-evolution circuits** (`ramsey_10us` and `ramsey_30us`), have balanced contingency tables, and sit at `hop = 2` (or `hop = 3`), exposing next-nearest-neighbor residual $ZZ$ / stray microwave phase coupling—most strikingly symmetric pairs `Q005–Q007–Q009` and `Q131–Q151/Q152`.
+- **Borderline $T_1$ Curiosity:** `Q004 <-> Q053` (`hop = 13`, `q = 0.099`) links two of the **top 5 worst active TLS dropouts** (`0.18×` and `0.17×`) on the chip.
+
+---
+
+## 4. Sensor Circuit Protocol
+
+All 8 circuits execute across all 156 physical qubits simultaneously with `initial_layout = [0, 1, ..., 155]` and `optimization_level = 0` so no qubits are remapped and no `delay` instructions are eliminated:
+
+![156-Qubit Seismograph Protocol Circuits](results/circuits/marrakesh_seismograph_protocol_circuits.png)
+
+---
+
+## Repository Contents
+
+- **Live QPU Acquisition:** [chip_seismograph_156q.py](chip_seismograph_156q.py) (supports `--validate` for local transpilation checks)
+- **Offline Forensics & 4-Panel Heavy-Hex Map:** [marrakesh_forensics_analysis.py](marrakesh_forensics_analysis.py)
+- **Supplementary Plots & Circuit Snapshot Generator:** [plot_seismograph_extras.py](plot_seismograph_extras.py)
+- **IBM Credentials Loader:** [ibm_quantum.py](ibm_quantum.py)
+- **Raw Chronological Shot Matrix (8 × 2,048 × 156 + hop distances):** [data/marrakesh_seismograph_raw.npz](data/marrakesh_seismograph_raw.npz)
+- **Hardware Calibration, Edges & 2D Coordinates:** [data/marrakesh_seismograph_meta.json](data/marrakesh_seismograph_meta.json)
+- **Structured Forensic Summary (JSON):** [results/marrakesh_forensics_summary.json](results/marrakesh_forensics_summary.json)
+- **Detailed Report (Markdown):** [results/marrakesh_seismograph_report.md](results/marrakesh_seismograph_report.md)
+- **Visual Figures & Circuit Diagrams:**
+  - [results/marrakesh_forensics_map.png](results/marrakesh_forensics_map.png)
+  - [results/marrakesh_seismograph_timeseries.png](results/marrakesh_seismograph_timeseries.png)
+  - [results/circuits/marrakesh_seismograph_protocol_circuits.png](results/circuits/marrakesh_seismograph_protocol_circuits.png)
+  - [results/circuits/marrakesh_seismograph_protocol.txt](results/circuits/marrakesh_seismograph_protocol.txt)
+
+---
+
+## Reproducing Offline (0s QPU Time, No IBM Account Needed)
+
+The full chronological shot dataset (`data/marrakesh_seismograph_raw.npz`) and calibration metadata (`data/marrakesh_seismograph_meta.json`) are included so you can reproduce every fit, statistical test, and figure locally:
+
+```bash
+python -m venv .venv
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
+# Linux / macOS:
+# source .venv/bin/activate
+pip install -r requirements.txt
+
+# Re-run live T1 fits, Fisher-exact BH-FDR ghost-bridge scan, and 4-panel heavy-hex map
+python marrakesh_forensics_analysis.py
+
+# Re-render T1 outlier trajectories, scatter plot, cosmic-ray seismograph, and circuit snapshot
+python plot_seismograph_extras.py
+```
+
+## Running Fresh Live Data on `ibm_marrakesh`
+
+1. Copy `.env.example` to `.env` and add your IBM Quantum Platform API key.
+2. Validate local 156-qubit transpilation first (0s QPU time):
+   ```bash
+   python chip_seismograph_156q.py --validate
+   ```
+3. Run the live 8-circuit seismograph (~8 seconds QPU time):
+   ```bash
+   python chip_seismograph_156q.py
+   ```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
