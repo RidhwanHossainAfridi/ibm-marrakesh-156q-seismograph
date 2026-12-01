@@ -23,7 +23,8 @@ Turning all **156 physical qubits** of IBM Quantum's Heron r2 superconducting pr
 | **Worst Active TLS Collapse** | **`Q065`**: `23.8 µs` live vs. `239.8 µs` calibrated (**`0.10×`**, 10× drop) |
 | **Biggest TLS Recovery** | **`Q086`**: `252.5 µs` live vs. `64.3 µs` calibrated (**`3.93×`** recovery) |
 | **Uncalibrated / Broken Readout** | `Q130` (flat ~52% coin flip), `Q094` (`40.2%` RO error), `Q082` (`35.1%` RO error, ~9 µs live $T_1$) |
-| **FDR-Confirmed Ghost Bridges (`q < 0.05`)** | **6 non-adjacent phase-crosstalk bridges** (4 in `ramsey_30us`, 2 in `ramsey_10us`; **0** at `0 µs`) |
+| **FDR-Confirmed Ghost Bridges (`q < 0.05`)** | **6 non-adjacent phase-crosstalk bridges** (4 in `ramsey_30us`, 2 in `ramsey_10us`; **0** at `0 µs`; all verified as instantaneous single-shot coupling, `Fast r = +0.093..+0.113`) |
+| **Live Atomic TLS Telegraphing** | **10 qubits > +3.8σ** lag-1 memory in `one_60us`; led by **`Q004` (`+9.4σ`)** & **`Q053` (`+8.4σ`)**, tracked across all 4 shot-interleaved delays (`r = +0.89..+0.92`) |
 | **Cosmic-Ray / Burst Scan** | Deepest dip: `one_60us` Shot `#1586` (`71/156` alive, `z = -4.17`), immediate recovery `[98, 71, 99]`, no spatial clustering (no impact crater observed) |
 | **Software** | `qiskit 2.6.2`, `qiskit-ibm-runtime 0.52.1`, `scipy`, `matplotlib` |
 
@@ -85,11 +86,57 @@ Applying two-sided **Fisher's exact tests + Benjamini–Hochberg FDR** across al
 | `one_60us` | *Borderline* | `Q080 <-> Q148` | 14 | `+0.0966` | `1.66e-05` | `0.099` | `(199, 598, 213, 1038)` |
 
 - **Physical Interpretation:** All 6 strictly confirmed bridges appear **exclusively in Ramsey phase-evolution circuits** (`ramsey_10us` and `ramsey_30us`), have balanced contingency tables, and sit at `hop = 2` (or `hop = 3`), exposing next-nearest-neighbor residual $ZZ$ / stray microwave phase coupling—most strikingly symmetric pairs `Q005–Q007–Q009` and `Q131–Q151/Q152`.
-- **Borderline $T_1$ Curiosity:** `Q004 <-> Q053` (`hop = 13`, `q = 0.099`) links two of the **top 5 worst active TLS dropouts** (`0.18×` and `0.17×`) on the chip.
+- **Borderline `Q004 <-> Q053` Resolved Below:** Decomposing `Q004 <-> Q053` into slow 64-shot time-drift versus instantaneous single-shot correlation (Section 4) proves it is **not** a 13-hop ghost wire—instead, `Q004` and `Q053` are the **#1 and #2 actively telegraphing atomic TLS defects** across the entire 156-qubit processor.
 
 ---
 
-## 4. Sensor Circuit Protocol
+## 4. Live Atomic TLS Telegraphing, Shot-Interleaving & Mechanism Audit
+
+Scanning all 156 qubits chronologically in `one_60us` (`tls_telegraph_check.py`) catches **live Random Telegraph Switching (RTS)** of microscopic atomic oxide defects inside the cryostat mid-job—jumping between healthy `~0.80` survival plateaus and collapsed `~0.15–0.25` floors during the 8-second capture:
+
+![Live Atomic TLS Telegraphing Rolling Survival Timeline](results/marrakesh_tls_telegraph.png)
+
+![TLS Telegraphing Map, Bridge Audit, and Cross-Delay Interleaving Proof](results/marrakesh_tls_deep_dive.png)
+
+### 4.1 Top 10 Active Telegraphing Qubits (`one_60us` Lag-1 Autocorrelation)
+
+| Rank | Qubit | Lag-1 `r` | Significance | Lag-5 `r` | Mean `P(1)` | Cross-Delay `r(60µs, 120µs)` |
+| ---: | :--- | ---: | ---: | ---: | ---: | ---: |
+| 1 | **`Q004`** | **`+0.2083`** | **`+9.4σ`** | `+0.2125` | `0.280` | **`+0.916`** |
+| 2 | **`Q053`** | **`+0.1865`** | **`+8.4σ`** | `+0.1858` | `0.554` | **`+0.891`** |
+| 3 | `Q123` | `+0.1466` | `+6.6σ` | `+0.1044` | `0.549` | `+0.845` |
+| 4 | `Q036` | `+0.1357` | `+6.1σ` | `+0.0698` | `0.289` | `+0.825` |
+| 5 | `Q075` | `+0.1123` | `+5.1σ` | `+0.1007` | `0.521` | `+0.879` |
+| 6 | `Q013` | `+0.1061` | `+4.8σ` | `+0.1252` | `0.546` | `+0.902` |
+| 7 | `Q003` | `+0.0992` | `+4.5σ` | `+0.0905` | `0.708` | `+0.875` |
+| 8 | `Q054` | `+0.0848` | `+3.8σ` | `+0.0619` | `0.717` | `+0.644` |
+| 9 | `Q037` | `+0.0846` | `+3.8σ` | `+0.0361` | `0.324` | — |
+| 10 | `Q050` | `+0.0832` | `+3.8σ` | `+0.0521` | `0.619` | — |
+
+*(The `r = +0.83..+0.92` lockstep across separate circuits `one_25us`, `one_60us`, `one_120us`, `one_180us` proves IBM's Heron executor **interleaves all 8 circuits shot-by-shot**, letting all four relaxation delays watch the exact same atomic defect transitions simultaneously.)*
+
+### 4.2 Slow-Drift vs. Fast Single-Shot Audit (`Q004 <-> Q053` vs. 6 Confirmed Ramsey Bridges)
+
+Splitting each pair into **64-shot time-bin averages (`Slow-Drift r`)** vs. **block-detrended residuals (`Fast Single-Shot r`)** cleanly separates slow TLS wandering from genuine instantaneous hardware crosstalk:
+
+| Circuit | Qubit Pair | Raw `r` | Slow-Drift `r` (64-shot bins) | Fast Single-Shot `r` (detrended) | Verdict |
+| :--- | :--- | ---: | ---: | ---: | :--- |
+| `ramsey_30us` | **`Q007 <-> Q009`** | `+0.1108` | `-0.027` (`p=8.8e-1`) | **`+0.1129` (`p=3.0e-7`)** | **Instantaneous `hop=2` phase crosstalk** |
+| `ramsey_30us` | **`Q005 <-> Q007`** | `+0.1065` | `+0.161` (`p=3.8e-1`) | **`+0.1057` (`p=1.6e-6`)** | **Instantaneous `hop=2` phase crosstalk** |
+| `ramsey_30us` | **`Q087 <-> Q107`** | `+0.0984` | `+0.270` (`p=1.3e-1`) | **`+0.0952` (`p=1.6e-5`)** | **Instantaneous `hop=2` phase crosstalk** |
+| `ramsey_30us` | **`Q110 <-> Q112`** | `+0.0974` | `+0.252` (`p=1.6e-1`) | **`+0.0926` (`p=2.7e-5`)** | **Instantaneous `hop=2` phase crosstalk** |
+| `ramsey_10us` | **`Q131 <-> Q151`** | `+0.1056` | `+0.110` (`p=5.5e-1`) | **`+0.1056` (`p=1.7e-6`)** | **Instantaneous `hop=2` phase crosstalk** |
+| `ramsey_10us` | **`Q131 <-> Q152`** | `+0.1063` | `+0.004` (`p=9.8e-1`) | **`+0.1079` (`p=9.8e-7`)** | **Instantaneous `hop=3` phase crosstalk** |
+| `one_25us` | `Q004 <-> Q053` | `+0.0455` | **`+0.3915`** (`p=2.7e-2`) | `+0.0052` (`p=8.2e-1`) | Slow TLS drift overlap |
+| `one_60us` | `Q004 <-> Q053` | `+0.0957` | **`+0.3368`** (`p=5.9e-2`) | `+0.0610` (`p=5.8e-3`) | Slow TLS drift overlap |
+| `one_120us` | `Q004 <-> Q053` | `+0.0816` | **`+0.4949`** (`p=4.0e-3`) | `+0.0380` (`p=8.6e-2`) | Slow TLS drift overlap |
+| `one_180us` | `Q004 <-> Q053` | `+0.0502` | **`+0.3384`** (`p=5.8e-2`) | `+0.0136` (`p=5.4e-1`) | Slow TLS drift overlap |
+
+- **Takeaway:** All 6 FDR-confirmed Ramsey bridges stay intact after removing slow drift (`Fast r = +0.093` to `+0.113`, `p ≤ 2.7e-5`, zero lag-1 memory), confirming true instantaneous single-shot phase crosstalk. Meanwhile `Q004 <-> Q053` is dominated by slow 64-shot time-drift (`+0.34` to `+0.49` across all 4 interleaved delays) caused by simultaneous RTS telegraphing on the chip's two most active TLS qubits.
+
+---
+
+## 5. Sensor Circuit Protocol
 
 All 8 circuits execute across all 156 physical qubits simultaneously with `initial_layout = [0, 1, ..., 155]` and `optimization_level = 0` so no qubits are remapped and no `delay` instructions are eliminated:
 
@@ -101,15 +148,18 @@ All 8 circuits execute across all 156 physical qubits simultaneously with `initi
 
 - **Live QPU Acquisition:** [chip_seismograph_156q.py](chip_seismograph_156q.py) (supports `--validate` for local transpilation checks)
 - **Offline Forensics & 4-Panel Heavy-Hex Map:** [marrakesh_forensics_analysis.py](marrakesh_forensics_analysis.py)
+- **TLS Telegraphing & Fast-vs-Slow Bridge Audit:** [tls_telegraph_check.py](tls_telegraph_check.py)
 - **Supplementary Plots & Circuit Snapshot Generator:** [plot_seismograph_extras.py](plot_seismograph_extras.py)
 - **IBM Credentials Loader:** [ibm_quantum.py](ibm_quantum.py)
 - **Raw Chronological Shot Matrix (8 × 2,048 × 156 + hop distances):** [data/marrakesh_seismograph_raw.npz](data/marrakesh_seismograph_raw.npz)
 - **Hardware Calibration, Edges & 2D Coordinates:** [data/marrakesh_seismograph_meta.json](data/marrakesh_seismograph_meta.json)
-- **Structured Forensic Summary (JSON):** [results/marrakesh_forensics_summary.json](results/marrakesh_forensics_summary.json)
+- **Structured Forensic Summaries (JSON):** [results/marrakesh_forensics_summary.json](results/marrakesh_forensics_summary.json), [results/marrakesh_tls_telegraph_summary.json](results/marrakesh_tls_telegraph_summary.json)
 - **Detailed Report (Markdown):** [results/marrakesh_seismograph_report.md](results/marrakesh_seismograph_report.md)
 - **Visual Figures & Circuit Diagrams:**
   - [results/marrakesh_forensics_map.png](results/marrakesh_forensics_map.png)
   - [results/marrakesh_seismograph_timeseries.png](results/marrakesh_seismograph_timeseries.png)
+  - [results/marrakesh_tls_telegraph.png](results/marrakesh_tls_telegraph.png)
+  - [results/marrakesh_tls_deep_dive.png](results/marrakesh_tls_deep_dive.png)
   - [results/circuits/marrakesh_seismograph_protocol_circuits.png](results/circuits/marrakesh_seismograph_protocol_circuits.png)
   - [results/circuits/marrakesh_seismograph_protocol.txt](results/circuits/marrakesh_seismograph_protocol.txt)
 
@@ -129,6 +179,9 @@ pip install -r requirements.txt
 
 # Re-run live T1 fits, Fisher-exact BH-FDR ghost-bridge scan, and 4-panel heavy-hex map
 python marrakesh_forensics_analysis.py
+
+# Re-run TLS telegraphing scan, shot-interleaving proof, and fast-vs-slow bridge audit
+python tls_telegraph_check.py
 
 # Re-render T1 outlier trajectories, scatter plot, cosmic-ray seismograph, and circuit snapshot
 python plot_seismograph_extras.py
